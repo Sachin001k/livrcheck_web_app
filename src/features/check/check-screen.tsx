@@ -23,6 +23,8 @@ import {
 } from "./progress-store";
 import { toggleMulti, visibleQuestions, type Opt, type Question } from "./questions";
 import { ResultsView } from "./results";
+import type { LabReport } from "./lab-report";
+import { ReportError, readLabReport } from "./lab-report-pdf";
 
 /** How often we suggest re-taking the check (the plan says 3 months). */
 const RECHECK_DAYS = 90;
@@ -618,6 +620,8 @@ function LabsStep({ labs, onChange, onDone }: { labs: Labs; onChange: (l: Labs) 
     Object.fromEntries(LAB_KEYS.map((k) => [k, labs[k]?.toString() ?? ""])),
   );
   const [warn, setWarn] = useState<Record<string, string | null>>({});
+  // Fields filled from an uploaded report (until the user edits them).
+  const [fromReport, setFromReport] = useState<Record<string, boolean>>({});
 
   // Make sure the labs map exists in the answers.
   useEffect(() => {
@@ -631,8 +635,41 @@ function LabsStep({ labs, onChange, onDone }: { labs: Labs; onChange: (l: Labs) 
     return g < 20 || g > 1000 ? WARN_TEXT : null;
   };
 
+  const enzymeWarn = (v: number) => (v < 5 || v > 1000 ? WARN_TEXT : null);
+
+  /** Puts the values found in an uploaded report into the fields. */
+  const applyReport = (r: LabReport) => {
+    const next: Labs = { ...labs, skip: { ...labs.skip } };
+    const txt = { ...text };
+    const w = { ...warn };
+    const got: Record<string, boolean> = {};
+    for (const k of ["ast", "alt"] as const) {
+      const found = r[k];
+      if (!found) continue;
+      next[k] = found.value;
+      next.skip[k] = false;
+      txt[k] = String(found.value);
+      w[k] = enzymeWarn(found.value);
+      got[k] = true;
+    }
+    if (r.plt) {
+      next.plt = r.plt.value;
+      next.unit = r.plt.unit;
+      next.unitPicked = true;
+      next.skip.plt = false;
+      txt.plt = String(r.plt.value);
+      w.plt = pltWarn(r.plt.value, r.plt.unit);
+      got.plt = true;
+    }
+    setText(txt);
+    setWarn(w);
+    setFromReport(got);
+    onChange(next);
+  };
+
   const changed = (k: (typeof LAB_KEYS)[number], s: string) => {
     setText((x) => ({ ...x, [k]: s }));
+    setFromReport((x) => ({ ...x, [k]: false }));
     const trimmed = s.trim();
     const v = trimmed === "" ? null : Number(trimmed);
     const valid = v !== null && !Number.isNaN(v);
@@ -645,7 +682,7 @@ function LabsStep({ labs, onChange, onDone }: { labs: Labs; onChange: (l: Labs) 
         // one: 2.5 → lakh, 250 → ×10⁹/L, 15000 or 250000 → per µL.
         if (!labs.unitPicked) next.unit = v < 20 ? "lakh" : v >= 1000 ? "ul" : "g";
         w = pltWarn(v, next.unit);
-      } else if (v < 5 || v > 1000) w = WARN_TEXT;
+      } else w = enzymeWarn(v);
     }
     setWarn((x) => ({ ...x, [k]: w }));
     onChange(next);
@@ -677,6 +714,7 @@ function LabsStep({ labs, onChange, onDone }: { labs: Labs; onChange: (l: Labs) 
               aria-label={t(label)}
               onChange={(e) => {
                 const u = e.target.value;
+                setFromReport((x) => ({ ...x, plt: false }));
                 onChange({ ...labs, unit: u, unitPicked: true });
                 setWarn((x) => ({ ...x, plt: pltWarn(labs.plt, u) }));
               }}
@@ -707,6 +745,9 @@ function LabsStep({ labs, onChange, onDone }: { labs: Labs; onChange: (l: Labs) 
         >
           {skip && "✓ "}{t("sv_labDontHave")}
         </button>
+        {fromReport[k] && !skip && (
+          <div className="mt-1.5 text-sm font-semibold text-teal-dark">📄 {t("web_repFromReport")}</div>
+        )}
         {warn[k] && <div className="mt-1.5 text-sm" style={{ color: kHigh }}>{t(warn[k]!)}</div>}
       </div>
     );
@@ -718,6 +759,7 @@ function LabsStep({ labs, onChange, onDone }: { labs: Labs; onChange: (l: Labs) 
 
   return (
     <div className="flex flex-col gap-3">
+      <ReportUpload onRead={applyReport} />
       <div className="grid gap-3 md:grid-cols-2 md:[&>*:last-child]:col-span-2">
       {field("ast", "sv_labAst", "sv_labAstHint", "sv_labAstExample")}
       {field("alt", "sv_labAlt", "sv_labAltHint", "sv_labAltExample")}
@@ -727,6 +769,80 @@ function LabsStep({ labs, onChange, onDone }: { labs: Labs; onChange: (l: Labs) 
         <div className="flex items-center gap-1.5 text-muted"><span aria-hidden>ⓘ</span>{t("sv_labNeedAllThree")}</div>
       )}
       <BigButton data-check-main className="mt-2" onClick={onDone}>{t("sv_seeMyResults")}</BigButton>
+    </div>
+  );
+}
+
+type UploadState =
+  | { kind: "idle" }
+  | { kind: "reading" }
+  | { kind: "done"; file: string; found: number }
+  | { kind: "error"; key: string };
+
+const REPORT_ERRORS: Record<string, string> = {
+  notPdf: "web_repErrNotPdf", tooBig: "web_repErrTooBig", password: "web_repErrPassword",
+  scanned: "web_repErrScanned", unreadable: "web_repErrUnreadable",
+};
+
+/** "Upload your report (PDF)": reads AST, ALT and platelets from the file
+ * on the device and fills them in. The file itself is never sent anywhere. */
+function ReportUpload({ onRead }: { onRead: (r: LabReport) => void }) {
+  const { t, tf } = useT();
+  const input = useRef<HTMLInputElement>(null);
+  const [state, setState] = useState<UploadState>({ kind: "idle" });
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setState({ kind: "reading" });
+    try {
+      const r = await readLabReport(file);
+      onRead(r);
+      setState({ kind: "done", file: file.name, found: [r.ast, r.alt, r.plt].filter(Boolean).length });
+    } catch (e) {
+      if (!(e instanceof ReportError)) console.warn("Could not read report", e);
+      setState({ kind: "error", key: REPORT_ERRORS[e instanceof ReportError ? e.code : "unreadable"] });
+    } finally {
+      if (input.current) input.current.value = ""; // the same file can be picked again
+    }
+  };
+
+  const reading = state.kind === "reading";
+  let message: { text: string; tone: string } | null = null;
+  if (state.kind === "done") {
+    const key = state.found === 3 ? "web_repFoundAll" : state.found > 0 ? "web_repFoundSome" : "web_repFoundNone";
+    message = { text: tf(key, { file: state.file, n: state.found }), tone: state.found === 3 ? "text-teal-dark" : "text-mod-dark" };
+  } else if (state.kind === "error") {
+    message = { text: t(state.key), tone: "text-high" };
+  }
+
+  return (
+    <div className="rounded-[18px] border-2 border-dashed border-teal-light bg-mint/60 p-4">
+      <div className="flex items-start gap-3">
+        <span className="text-3xl" aria-hidden>📄</span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[17px] font-bold">{t("web_repUploadTitle")}</div>
+          <div className="text-sm text-muted">{t("web_repUploadBody")}</div>
+          <input
+            ref={input}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+            onChange={(e) => void pick(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            disabled={reading}
+            onClick={() => input.current?.click()}
+            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-teal-dark px-5 font-semibold text-white hover:bg-[#184c45] disabled:opacity-60"
+          >
+            {reading && <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />}
+            {reading ? t("web_repReading") : state.kind === "done" ? t("web_repUploadAnother") : t("web_repUploadBtn")}
+          </button>
+          {message && <div role="status" className={cx("mt-2 text-sm font-medium", message.tone)}>{message.text}</div>}
+        </div>
+      </div>
     </div>
   );
 }

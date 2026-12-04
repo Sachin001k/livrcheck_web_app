@@ -79,9 +79,42 @@ export function initLangFromDevice() {
   if (isLang(saved) && saved !== current) void setLang(saved);
 }
 
+// ---------------------------------------------------------------- overrides
+// Text changed in the admin panel (Supabase table site_content). An override
+// for the current language wins, then the built-in text for that language,
+// then an English override, then built-in English.
+let overrides: Partial<Record<Lang, Dict>> = {};
+let rev = 0;
+
+/** Replaces all admin text overrides (see src/lib/site-content.ts). */
+export function setContentOverrides(rows: { lang: string; key: string; value: string }[]) {
+  const next: Partial<Record<Lang, Dict>> = {};
+  for (const r of rows) {
+    if (!isLang(r.lang)) continue;
+    (next[r.lang] ??= {})[r.key] = r.value;
+  }
+  overrides = next;
+  rev++;
+  notify();
+}
+
+/** Built-in text (no admin overrides), for the content editor. Loads the
+ * language first if needed. */
+export async function builtInText(lang: Lang): Promise<Dict> {
+  if (lang === "en") return english;
+  const [app, web] = await Promise.all([
+    loaders[lang](),
+    webLoaders[lang]?.() ?? Promise.resolve({ default: {} as Dict }),
+  ]);
+  return { ...app.default, ...web.default };
+}
+
+/** Every built-in English key (the editor's list of texts). */
+export const englishKeys = (): string[] => Object.keys(english);
+
 /** Text for key in lang, falling back to English, then to the key itself. */
 export function tr(lang: Lang, key: string): string {
-  return loaded[lang]?.[key] ?? english[key] ?? key;
+  return overrides[lang]?.[key] ?? loaded[lang]?.[key] ?? overrides.en?.[key] ?? english[key] ?? key;
 }
 
 /** Fills `{name}` placeholders. */
@@ -102,7 +135,11 @@ export type TF = (key: string, args: Record<string, unknown>) => string;
 /** `const { t, tf, lang } = useT()` — the web version of context.t / context.tf. */
 export function useT() {
   const lang = useSyncExternalStore(subscribe, getLang, () => "en" as Lang);
-  const t = useCallback<T>((key) => tr(lang, key), [lang]);
-  const tf = useCallback<TF>((key, args) => fill(tr(lang, key), args), [lang]);
+  // Changes when admin text overrides load, so screens re-render with them.
+  const r = useSyncExternalStore(subscribe, () => rev, () => 0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const t = useCallback<T>((key) => tr(lang, key), [lang, r]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tf = useCallback<TF>((key, args) => fill(tr(lang, key), args), [lang, r]);
   return { t, tf, lang };
 }

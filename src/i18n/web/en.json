@@ -71,5 +71,19 @@
   "web_guestSaveNote": "These results are not saved to an account. Create a free account to keep them, track healthy habits and see your progress over time.",
   "web_guestSaveCta": "Create a free account (optional)",
   "web_guestFormTitle": "Before you start",
-  "web_keyHint": "Tip: press 1–9 to pick an answer, Enter to continue."
+  "web_keyHint": "Tip: press 1–9 to pick an answer, Enter to continue.",
+  "web_repUploadTitle": "Have your blood report as a PDF?",
+  "web_repUploadBody": "Upload it and we'll fill in AST (SGOT), ALT (SGPT) and platelets for you. The file is read on your device and is never uploaded or saved.",
+  "web_repUploadBtn": "Upload report (PDF)",
+  "web_repUploadAnother": "Upload a different report",
+  "web_repReading": "Reading your report…",
+  "web_repFoundAll": "Found all 3 values in {file}. Please check them against your report, then see your results.",
+  "web_repFoundSome": "Found {n} of 3 values in {file}. Please check them and type the rest from your report.",
+  "web_repFoundNone": "We couldn't find AST, ALT or platelets in {file}. Please type them in from your report.",
+  "web_repFromReport": "From your report — please check",
+  "web_repErrNotPdf": "Please choose a PDF file.",
+  "web_repErrTooBig": "This file is too big (over 15 MB).",
+  "web_repErrPassword": "This PDF is password-protected. Please open it, note the values and type them in.",
+  "web_repErrScanned": "This PDF looks like a scan or photo, so its text can't be read. Please type the values in.",
+  "web_repErrUnreadable": "We couldn't read this PDF. Please type the values in."
 }

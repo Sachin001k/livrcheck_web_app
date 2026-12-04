@@ -40,6 +40,47 @@ to the site, e.g. `/dashboard`): `http://localhost:3000/**`, and your production
 domain, e.g. `https://<your-domain>/**`. The `/**` matters: without it Supabase
 only allows the bare origin and sends people to the Site URL instead.
 
+## Admin panel (`/admin`)
+
+Visitor stats, Google Search numbers, page-text editing and the admin list.
+
+1. **Run the migration** `supabase/migrations/20261204120000_admin_analytics_content.sql`
+   in Supabase → SQL Editor (safe to re-run).
+2. **Add your admin email(s)**:
+   ```sql
+   insert into public.admin_users (email, note) values ('you@yourdomain.com', 'owner')
+   on conflict (email) do nothing;
+   ```
+   Emails are stored in lower case. The person signs up normally on the site with that
+   email and **confirms it**, then opens `/admin`. Unconfirmed emails are refused. Further
+   admins can be added from Admin → Admins.
+3. **Optional, Google Search Console** (impressions, clicks, CTR, position, top searches):
+   - Google Cloud Console → enable *Google Search Console API* → create a service account → add a JSON key.
+   - Search Console → Settings → Users and permissions → add the service account email (Restricted).
+   - Set `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` (the JSON's
+     `private_key`; `\n`s are fine) and `GSC_SITE_URL` (`sc-domain:your-domain.com` or
+     `https://your-domain.com/`) in Vercel and `.env.local`, then redeploy.
+
+How it works:
+
+| Part | Where |
+|---|---|
+| Visitor counting: one row per page view, with a random browser id. No name, email or IP. Country comes from Vercel's geo header. `/admin` pages are not counted. | `src/lib/analytics.ts` → `POST /api/track` → `page_views` |
+| Dashboard numbers: all computed in the database, admins only | `admin_analytics()`, `admin_recent_signups()` |
+| Search Console: a server route that checks `is_admin()` with the caller's token. The Google key never reaches the browser. | `src/app/api/admin/search-console`, `src/lib/server/search-console.ts` |
+| Page text: an edit is a row in `site_content` (language + text key) shown instead of the built-in text. "Reset" deletes the row. | `src/lib/site-content.ts`, `src/lib/i18n.tsx` |
+
+Edited text is applied in the browser, so the pre-rendered HTML that crawlers see first
+still holds the built-in text until the page's JavaScript runs.
+
+## Blood report upload (health check)
+
+On the "lab values" step, people can pick their report PDF. It is read **in the browser**
+(`unpdf`, loaded only when used), and AST/SGOT, ALT/SGPT and the platelet count (lakh/cumm,
+/µL or ×10³/µL) fill the fields for them to check before seeing the result. The file is
+never uploaded. Scanned or photographed PDFs have no text to read, so people are asked to
+type the values. Parser: `src/features/check/lab-report.ts`, with tests.
+
 ## Scripts
 
 | Command | Does |
