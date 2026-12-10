@@ -6,11 +6,14 @@ import { useT } from "@/lib/i18n";
 import { supportEmail } from "@/lib/supabase";
 
 /** Date of the last change to the policy text. */
-const LAST_UPDATED = new Date(2026, 9, 1);
+const LAST_UPDATED = new Date(2026, 11, 8);
 
 const SECTIONS = [
   ["pp_collectTitle", "pp_collectBody"],
   ["pp_whyTitle", "pp_whyBody"],
+  // Website-only additions (src/i18n/web/).
+  ["web_ppVisitsTitle", "web_ppVisitsBody"],
+  ["web_ppReportTitle", "web_ppReportBody"],
   ["pp_whereTitle", "pp_whereBody"],
   ["pp_whoTitle", "pp_whoBody"],
   ["pp_keepTitle", "pp_keepBody"],

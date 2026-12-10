@@ -52,6 +52,8 @@ let lastSent = "";
 export function trackPageView(path: string, signedIn: boolean) {
   if (typeof window === "undefined" || skip(path)) return;
   if (navigator.webdriver) return; // automated browsers
+  // Local development isn't real traffic.
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname)) return;
   if (path === lastSent) return; // React strict mode / repeated effects
   lastSent = path;
   const params = new URLSearchParams(window.location.search);

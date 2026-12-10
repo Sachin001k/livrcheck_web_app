@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useLoad } from "@/lib/data";
 import { storage } from "@/lib/storage";
-import { ErrorState, Skeleton } from "@/components/ui";
+import { ErrorState, InfoBox, Skeleton } from "@/components/ui";
 import { fetchAnalytics, fetchRecentSignups, rangeFor, type Breakdown } from "./admin-api";
 import { BarList, DailyColumns, Panel, RangePicker, StatTile, num } from "./charts";
 
@@ -52,6 +52,16 @@ export function AdminOverview() {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} height={110} />)}</div>
       ) : (
         <div className="flex flex-col gap-4">
+          {a.totals.views === 0 && a.previous.views === 0 && (
+            <InfoBox tone="info" emoji="📭" title="No website visits recorded in this period yet">
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+                <li>Visits are counted from the moment the admin migration was run and the new code was deployed; earlier visits can&apos;t be recovered.</li>
+                <li>Visits from <code>localhost</code>, automated browsers and bots are not counted, and neither are the <code>/admin</code> pages.</li>
+                <li>To test: open the live site in a private window, visit 2–3 pages, then reload this page.</li>
+                <li>Still nothing? In Supabase → Table Editor, check that <code>page_views</code> exists. Ad blockers can also block counting for some visitors.</li>
+              </ul>
+            </InfoBox>
+          )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <StatTile label="Visitors" hint="Different browsers/devices" value={a.totals.visitors} previous={a.previous.visitors} />
             <StatTile label="Page views" value={a.totals.views} previous={a.previous.views} />

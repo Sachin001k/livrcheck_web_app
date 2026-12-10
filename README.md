@@ -61,6 +61,19 @@ Visitor stats, Google Search numbers, page-text editing and the admin list.
      `private_key`; `\n`s are fine) and `GSC_SITE_URL` (`sc-domain:your-domain.com` or
      `https://your-domain.com/`) in Vercel and `.env.local`, then redeploy.
 
+4. **Get the site into Google** (impressions only appear once Google has indexed pages):
+   - Set `NEXT_PUBLIC_SITE_URL` (your live address) in Vercel and redeploy.
+   - In Search Console, add the property and verify it: a DNS record for a Domain
+     property, or the HTML-tag method by putting the tag's `content` value in
+     `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` and redeploying.
+   - Search Console → Sitemaps → submit `sitemap.xml` (it lists the home page, the
+     health check, the guide's chapters and topics, and the privacy page).
+   - Search Console → URL inspection → request indexing for `/`, `/check` and `/guide`.
+   - Expect the first impressions after a few days to a few weeks. Search Console data
+     arrives 2–3 days late.
+
+Step-by-step SQL with checks: `supabase/admin_quickstart.sql`.
+
 How it works:
 
 | Part | Where |
@@ -72,6 +85,15 @@ How it works:
 
 Edited text is applied in the browser, so the pre-rendered HTML that crawlers see first
 still holds the built-in text until the page's JavaScript runs.
+
+## Search engines
+
+`src/lib/seo.ts` is the source for every page's title, description and canonical URL.
+It also builds the share picture (`src/app/opengraph-image.tsx`), `/robots.txt` (the
+signed-in pages and `/admin` are closed to crawlers), `/sitemap.xml`, and structured
+data: WebSite, Organization and FAQ on the home page, and MedicalWebPage plus breadcrumbs
+on each guide topic. Titles and descriptions come from the built-in English text. A new
+guide topic in `guide-content.ts` is picked up automatically.
 
 ## Blood report upload (health check)
 

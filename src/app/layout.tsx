@@ -1,14 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { siteDescription, siteName, siteUrl } from "@/lib/seo";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: { default: "LivrCheck — liver health check", template: "%s · LivrCheck" },
-  description:
-    "A free 2-minute fatty liver (NAFLD/MASLD) screening, daily healthy-habit tracker and liver guide, in 9 Indian languages. A screening tool, not a diagnosis.",
-  applicationName: "LivrCheck",
+  description: siteDescription,
+  applicationName: siteName,
   manifest: "/manifest.webmanifest",
   icons: { icon: "/favicon.png", apple: "/icons/Icon-192.png" },
+  openGraph: { siteName, type: "website", locale: "en_IN", description: siteDescription },
+  twitter: { card: "summary_large_image" },
+  // Google Search Console "HTML tag" verification (only the content="…" value).
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {

@@ -1,9 +1,13 @@
-"use client";
-import { useSession } from "@/components/session";
-import { CheckScreen } from "@/features/check/check-screen";
+import { pageMetadata } from "@/lib/seo";
+import { CheckClient } from "./check-client";
 
-/** The health check: in the app when signed in, open to everyone otherwise. */
+export const metadata = pageMetadata({
+  title: "Free fatty liver risk check — 2 minutes, no blood report needed",
+  description:
+    "Answer a few simple questions about your body, food, sleep and habits to see your fatty liver risk and a personal plan. Have a blood report? Add AST, ALT and platelets (or upload the PDF) for a FIB-4 score.",
+  path: "/check",
+});
+
 export default function CheckPage() {
-  const { session } = useSession();
-  return <CheckScreen key={session ? "user" : "guest"} guest={!session} />;
+  return <CheckClient />;
 }

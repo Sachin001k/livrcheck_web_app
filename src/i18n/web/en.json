@@ -85,5 +85,9 @@
   "web_repErrTooBig": "This file is too big (over 15 MB).",
   "web_repErrPassword": "This PDF is password-protected. Please open it, note the values and type them in.",
   "web_repErrScanned": "This PDF looks like a scan or photo, so its text can't be read. Please type the values in.",
-  "web_repErrUnreadable": "We couldn't read this PDF. Please type the values in."
+  "web_repErrUnreadable": "We couldn't read this PDF. Please type the values in.",
+  "web_ppVisitsTitle": "Website visit statistics",
+  "web_ppVisitsBody": "To know how many people use the website, we count page visits: the page address, the website that linked to us, the device type and browser, the country, and a random visit number stored in your browser. We do not record your name, email or IP address in these statistics, and they are never sold or used for advertising. The admin pages are not counted.",
+  "web_ppReportTitle": "Blood report files",
+  "web_ppReportBody": "If you choose a blood report PDF in the health check, it is read on your own device to fill in AST, ALT and platelets. The file is never uploaded to us or saved; only the numbers you confirm are used, like numbers you type in."
 }
