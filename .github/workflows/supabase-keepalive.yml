@@ -3,8 +3,10 @@
 # the website can't log people in or save their health checks. This job
 # makes a small real database query every 2 days so that never happens.
 #
-# Setup (once): GitHub repo → Settings → Secrets and variables → Actions →
-# New repository secret:
+# Setup (once):
+# 1. Supabase → SQL Editor: run supabase/migrations/20261212120000_keepalive.sql.
+# 2. GitHub repo → Settings → Secrets and variables → Actions →
+#    New repository secret:
 #   SUPABASE_URL       = the NEXT_PUBLIC_SUPABASE_URL value from .env.local
 #   SUPABASE_ANON_KEY  = the NEXT_PUBLIC_SUPABASE_ANON_KEY value (never the service_role key)
 #
@@ -35,21 +37,31 @@ jobs:
             echo "::error::Add the SUPABASE_URL and SUPABASE_ANON_KEY repository secrets."
             exit 1
           fi
-          # A read through the REST API reaches Postgres (row-level security
-          # returns an empty list to anonymous callers, which is fine).
+          # Calls public.keepalive() (migration 20261212120000_keepalive.sql),
+          # which runs a real query in Postgres. A request the database
+          # refuses doesn't count as activity, so only HTTP 200 is a success.
+          SUPABASE_URL="${SUPABASE_URL%/}"
+          code=000
           for attempt in 1 2 3; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 \
-              "$SUPABASE_URL/rest/v1/profiles?select=id&limit=1" \
+            code=$(curl -s -o response.txt -w "%{http_code}" --max-time 30 -X POST \
+              "$SUPABASE_URL/rest/v1/rpc/keepalive" \
               -H "apikey: $SUPABASE_ANON_KEY" \
-              -H "Authorization: Bearer $SUPABASE_ANON_KEY")
-            echo "Attempt $attempt: HTTP $code"
+              -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+              -H "Content-Type: application/json" \
+              -d '{}') || code=000
+            echo "Attempt $attempt: HTTP $code $(head -c 200 response.txt 2>/dev/null)"
             if [ "$code" = "200" ]; then
               echo "Supabase is awake."
               exit 0
             fi
             sleep 20
           done
-          echo "::error::Supabase did not answer (HTTP $code). It may be paused: restore it in the Supabase dashboard."
+          case "$code" in
+            000) echo "::error::Could not reach Supabase. The project is probably paused: restore it in the Supabase dashboard." ;;
+            404) echo "::error::public.keepalive() not found. Run supabase/migrations/20261212120000_keepalive.sql in the SQL Editor, and check the SUPABASE_URL secret." ;;
+            401|403) echo "::error::Supabase refused the key. Check the SUPABASE_ANON_KEY secret (the anon/publishable key)." ;;
+            *) echo "::error::Supabase answered HTTP $code." ;;
+          esac
           exit 1
 
       # GitHub turns off scheduled workflows in a public repo after 60 days
